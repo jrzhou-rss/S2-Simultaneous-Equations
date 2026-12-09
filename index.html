@@ -1,0 +1,2180 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>百康超級市場 PAKHONG - 聯立二元一次方程 3D 探索</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- 載入字體 -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@500;700;900&family=Fredoka:wght@600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: manipulation;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #FAF8F5;
+      font-family: 'Noto Sans TC', 'Fredoka', sans-serif;
+      color: #3E3A36;
+    }
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+    /* 柔和護眼玻璃擬態卡片 */
+    .glass-panel {
+      background: rgba(250, 248, 245, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border: 2px solid rgba(255, 255, 255, 0.88);
+      box-shadow: 0 10px 25px -5px rgba(108, 94, 78, 0.13), 0 4px 10px -2px rgba(108, 94, 78, 0.06);
+    }
+    .basket-card-active-a {
+      border: 3px solid #3B82F6;
+      background: rgba(239, 246, 255, 0.97);
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 12px 24px -4px rgba(59, 130, 246, 0.25);
+    }
+    .basket-card-active-b {
+      border: 3px solid #F97316;
+      background: rgba(255, 247, 237, 0.97);
+      transform: translateY(-2px) scale(1.02);
+      box-shadow: 0 12px 24px -4px rgba(249, 115, 22, 0.25);
+    }
+    .bounce-pop {
+      animation: bouncePop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    @keyframes bouncePop {
+      0% { transform: scale(0.8); opacity: 0; }
+      70% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .pulse-glow {
+      animation: pulseGlow 1.8s infinite;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(76, 175, 80, 0.55); }
+      50% { box-shadow: 0 0 0 12px rgba(76, 175, 80, 0); }
+    }
+    .stepper-btn {
+      transition: all 0.12s ease;
+    }
+    .stepper-btn:active {
+      transform: scale(0.9);
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D 畫布容器 -->
+  <div id="canvas-container"></div>
+
+  <!-- 頂部狀態與右側工具列 -->
+  <div id="hud-top" class="fixed top-0 left-0 right-0 z-10 p-2.5 sm:p-4 pointer-events-none flex items-start justify-between gap-2">
+    
+    <!-- 左上：百康超級市場 PAKHONG 招牌徽章 -->
+    <div class="glass-panel rounded-2xl px-3 py-1.5 sm:px-4 sm:py-2 flex items-center gap-2.5 pointer-events-auto">
+      <span class="text-xl sm:text-2xl">🛒</span>
+      <div>
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="font-black text-sm sm:text-base text-emerald-800 tracking-wide">百康超級市場</span>
+          <span class="font-black text-xs sm:text-sm text-emerald-600 tracking-wider">PAKHONG</span>
+          <span id="level-badge" class="bg-emerald-100 text-emerald-800 text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-full">第 1 / 4 關</span>
+        </div>
+        <p id="step-hint-text" class="text-[11px] sm:text-xs text-stone-600 font-medium">點擊貨架商品放入籃子</p>
+      </div>
+    </div>
+
+    <!-- 右上：工具按鈕列 -->
+    <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+      <button id="btn-cam-toggle" onclick="toggleCameraView()" class="glass-panel rounded-2xl px-3 py-2 text-xs sm:text-sm font-bold text-stone-700 hover:bg-white flex items-center gap-1.5 transition shadow-sm">
+        <span id="cam-icon">🎥</span>
+        <span id="cam-label">收銀台</span>
+      </button>
+      <button onclick="resetCameraAngle()" title="重設鏡頭角度" class="glass-panel rounded-2xl p-2 text-sm sm:text-base hover:bg-white transition shadow-sm">
+        🔄
+      </button>
+      <button id="btn-sound" onclick="toggleSound()" title="開關音效" class="glass-panel rounded-2xl p-2 text-sm sm:text-base hover:bg-white transition shadow-sm">
+        🔊
+      </button>
+    </div>
+  </div>
+
+  <!-- 左側並排訂單面板：訂單 A（藍色籃子）與 訂單 B（橙色籃子），不遮擋貨架 -->
+  <div id="orders-container" style="left: 16px; top: 76px;" class="fixed z-10 pointer-events-auto grid grid-cols-2 gap-2 w-[268px] sm:w-[330px]">
+    <!-- 訂單 A（藍色籃子） -->
+    <div id="card-order-a" onclick="selectBasket('A')" class="glass-panel basket-card-active-a rounded-2xl p-2 sm:p-2.5 cursor-pointer transition-all relative">
+      <div class="flex flex-col gap-1 mb-1.5">
+        <div class="flex items-center justify-between">
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-500 inline-block"></span>
+          <span id="status-badge-a" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-blue-600 text-white">執貨中</span>
+        </div>
+        <div class="font-black text-blue-900 text-xs sm:text-[13px] leading-tight">訂單 A<br/><span class="text-[11px] font-bold text-blue-700">（藍色籃子）</span></div>
+      </div>
+      <div id="items-order-a" class="flex flex-col gap-1 bg-white/85 rounded-xl p-1.5"></div>
+    </div>
+
+    <!-- 訂單 B（橙色籃子） -->
+    <div id="card-order-b" onclick="selectBasket('B')" class="glass-panel rounded-2xl p-2 sm:p-2.5 cursor-pointer transition-all relative opacity-90 hover:opacity-100">
+      <div class="flex flex-col gap-1 mb-1.5">
+        <div class="flex items-center justify-between">
+          <span class="w-2.5 h-2.5 rounded-full bg-orange-500 inline-block"></span>
+          <span id="status-badge-b" class="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-stone-200 text-stone-600">點擊切換</span>
+        </div>
+        <div class="font-black text-orange-900 text-xs sm:text-[13px] leading-tight">訂單 B<br/><span class="text-[11px] font-bold text-orange-700">（橙色籃子）</span></div>
+      </div>
+      <div id="items-order-b" class="flex flex-col gap-1 bg-white/85 rounded-xl p-1.5"></div>
+    </div>
+  </div>
+
+  <!-- 3D 物件懸停提示浮標 -->
+  <div id="hover-pill" class="hidden fixed z-30 pointer-events-none px-3 py-1 rounded-full text-xs font-black shadow-md transition-opacity duration-150 bg-stone-800/90 text-white">
+    點擊放入籃子
+  </div>
+
+  <!-- 浮動操作提示氣泡 (Toast) -->
+  <div id="toast-msg" class="fixed top-20 left-1/2 -translate-x-1/2 z-30 pointer-events-none opacity-0 transition-opacity duration-300">
+    <div class="bg-stone-800/90 text-white text-xs sm:text-sm font-bold px-4 py-2 rounded-full shadow-lg flex items-center gap-2">
+      <span id="toast-icon">💡</span>
+      <span id="toast-text">提示訊息</span>
+    </div>
+  </div>
+
+  <!-- 底部精簡操作提示與結算按鈕列 -->
+  <div id="hud-bottom" class="fixed bottom-4 left-0 right-0 z-10 px-4 pointer-events-none flex flex-col items-center gap-2">
+    <div id="quick-shelf-bar" class="glass-panel rounded-full px-4 py-1.5 pointer-events-auto flex items-center gap-3 shadow-sm text-xs font-bold text-stone-600">
+      <span class="flex items-center gap-1"><span>👆</span> 點擊貨架商品放入</span>
+      <span class="text-stone-300">|</span>
+      <span class="flex items-center gap-1"><span>🧺</span> 點擊籃內商品放回</span>
+    </div>
+
+    <button id="btn-go-checkout" onclick="goToCheckoutPhase()" class="hidden pointer-events-auto bg-emerald-500 hover:bg-emerald-600 text-white font-black text-base sm:text-lg px-7 py-3.5 rounded-2xl shadow-xl pulse-glow transition transform hover:scale-105 flex items-center gap-2">
+      <span>🧾</span>
+      <span>執齊貨！前往收銀台埋單</span>
+      <span>➡️</span>
+    </button>
+
+    <button id="btn-scan-cashier" onclick="scanOrdersAtCashier()" class="hidden pointer-events-auto bg-amber-500 hover:bg-amber-600 text-white font-black text-base sm:text-lg px-7 py-3.5 rounded-2xl shadow-xl pulse-glow transition transform hover:scale-105 flex items-center gap-2">
+      <span>📟</span>
+      <span>點擊特大收銀顯示屏「嘟」機埋單</span>
+    </button>
+  </div>
+
+  <!-- 步驟 3：收據與聯立二元一次方程建構器 Modal -->
+  <div id="equation-modal" class="hidden fixed inset-0 z-20 bg-stone-900/35 backdrop-blur-sm flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+    <div class="glass-panel bg-[#FAF8F5] w-full max-w-xl rounded-3xl p-4 sm:p-6 shadow-2xl border-2 border-emerald-200 bounce-pop my-auto">
+      
+      <!-- 標題列 -->
+      <div class="flex items-center justify-between border-b border-stone-200 pb-3 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-2xl">🧾</span>
+          <div>
+            <div class="text-[11px] font-bold text-emerald-700">百康超級市場 PAKHONG</div>
+            <h2 class="font-black text-lg sm:text-xl text-emerald-900">收銀機結算與建立聯立方程</h2>
+          </div>
+        </div>
+        <button onclick="closeEquationModalToScene()" class="text-stone-400 hover:text-stone-700 bg-stone-200/70 rounded-full w-8 h-8 flex items-center justify-center font-bold text-sm" title="返回查看 3D 場景">
+          ✕
+        </button>
+      </div>
+
+      <!-- 兩張並列收據卡片 -->
+      <div class="grid grid-cols-2 gap-2.5 sm:gap-4 mb-4">
+        <div class="bg-blue-50/90 border-2 border-blue-200 rounded-2xl p-3 relative overflow-hidden">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-black text-blue-900 text-xs sm:text-sm">🔵 訂單 A（藍色籃子）</span>
+            <span class="text-[10px] font-bold bg-blue-200/70 text-blue-800 px-1.5 py-0.5 rounded">已掃描</span>
+          </div>
+          <div class="text-[10px] text-blue-700/75 font-bold mb-1.5">百康超級市場 PAKHONG</div>
+          <div id="receipt-items-a" class="flex items-center gap-2 text-sm sm:text-base font-bold text-stone-700 mb-2"></div>
+          <div class="border-t border-dashed border-blue-300 pt-1.5 flex items-baseline justify-between">
+            <span class="text-xs font-bold text-blue-700">總金額：</span>
+            <span id="receipt-total-a" class="font-black text-lg sm:text-xl text-blue-900">$0</span>
+          </div>
+        </div>
+
+        <div class="bg-orange-50/90 border-2 border-orange-200 rounded-2xl p-3 relative overflow-hidden">
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-black text-orange-900 text-xs sm:text-sm">🟠 訂單 B（橙色籃子）</span>
+            <span class="text-[10px] font-bold bg-orange-200/70 text-orange-800 px-1.5 py-0.5 rounded">已掃描</span>
+          </div>
+          <div class="text-[10px] text-orange-700/75 font-bold mb-1.5">百康超級市場 PAKHONG</div>
+          <div id="receipt-items-b" class="flex items-center gap-2 text-sm sm:text-base font-bold text-stone-700 mb-2"></div>
+          <div class="border-t border-dashed border-orange-300 pt-1.5 flex items-baseline justify-between">
+            <span class="text-xs font-bold text-orange-700">總金額：</span>
+            <span id="receipt-total-b" class="font-black text-lg sm:text-xl text-orange-900">$0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 未知數設定圖示提示 -->
+      <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-2.5 sm:p-3 mb-4 flex items-center justify-around">
+        <div class="flex items-center gap-2">
+          <span id="var-x-emoji" class="text-2xl sm:text-3xl bg-white rounded-xl p-1.5 shadow-sm">🍎</span>
+          <div class="text-xs sm:text-sm">
+            <div class="text-stone-500 font-bold">設每件單價</div>
+            <div class="font-black text-emerald-800 text-base sm:text-lg"><span class="italic font-serif text-emerald-600">x</span> 元</div>
+          </div>
+        </div>
+        <div class="h-8 w-[1px] bg-emerald-200"></div>
+        <div class="flex items-center gap-2">
+          <span id="var-y-emoji" class="text-2xl sm:text-3xl bg-white rounded-xl p-1.5 shadow-sm">🥛</span>
+          <div class="text-xs sm:text-sm">
+            <div class="text-stone-500 font-bold">設每件單價</div>
+            <div class="font-black text-emerald-800 text-base sm:text-lg"><span class="italic font-serif text-purple-600">y</span> 元</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 方程建構區 -->
+      <div class="space-y-3 mb-4">
+        <div class="bg-white rounded-2xl p-2.5 sm:p-3 border-2 border-blue-100 shadow-sm">
+          <div class="text-xs font-bold text-blue-600 mb-1.5 flex items-center gap-1">
+            <span>方程 (1) — 訂單 A 總金額：</span>
+          </div>
+          <div class="flex items-center justify-center gap-1 sm:gap-2 flex-wrap">
+            <div class="flex items-center bg-blue-50 rounded-xl border border-blue-200 p-0.5">
+              <button onclick="adjustEqInput('ax', -1)" class="stepper-btn w-7 h-8 sm:w-8 sm:h-9 rounded-lg bg-white text-blue-700 font-black shadow-xs">-</button>
+              <span id="val-ax" class="w-8 sm:w-9 text-center font-black text-base sm:text-lg text-blue-900">0</span>
+              <button onclick="adjustEqInput('ax', 1)" class="stepper-btn w-7 h-8 sm:w-8 sm:h-9 rounded-lg bg-white text-blue-700 font-black shadow-xs">+</button>
+            </div>
+            <span class="font-serif italic font-black text-lg sm:text-xl text-emerald-600">x</span>
+            <span class="font-black text-stone-500 text-lg">+</span>
+            <div class="flex items-center bg-blue-50 rounded-xl border border-blue-200 p-0.5">
+              <button onclick="adjustEqInput('ay', -1)" class="stepper-btn w-7 h-8 sm:w-8 sm:h-9 rounded-lg bg-white text-blue-700 font-black shadow-xs">-</button>
+              <span id="val-ay" class="w-8 sm:w-9 text-center font-black text-base sm:text-lg text-blue-900">0</span>
+              <button onclick="adjustEqInput('ay', 1)" class="stepper-btn w-7 h-8 sm:w-8 sm:h-9 rounded-lg bg-white text-blue-700 font-black shadow-xs">+</button>
+            </div>
+            <span class="font-serif italic font-black text-lg sm:text-xl text-purple-600">y</span>
+            <span class="font-black text-stone-500 text-lg">=</span>
+            <input id="input-atotal" type="number" inputmode="numeric" placeholder="?" class="w-16 sm:w-20 h-9 sm:h-10 text-center font-black text-base sm:text-lg bg-blue-50 border-2 border-blue-200 rounded-xl text-blue-900 focus:outline-none focus:border-blue-500" />
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-2.5 sm:p-3 border-2 border-orange-100 shadow-sm">
+          <div class="text-xs font-bold text-orange-600 mb-1.5 flex items-center gap-1">
+            <span>方程 (2) — 訂單 B 總金額：</span>
+          </div>
+          <div class="flex items-center justify-center gap-1 sm:gap-2 flex-wrap">
+            <div class="flex items-center bg-orange-50 rounded-xl border border-orange-200 p-0.5">
+              <button onclick="adjustEqInput('bx', -1)" class="stepper-btn w-7 h-8 sm:w-8 sm:h-9 rounded-lg bg-white text-orange-700 font-black shadow-xs">-</button>
+              <span id="val-bx" class="w-8 sm:w-9 text-center font-black text-base sm:text-lg text-orange-900">0</span>
+              <button onclick="adjustEqInput('bx', 1)" class="stepper-btn w-7 h-8 sm:w-8 sm:h-9 rounded-lg bg-white text-orange-700 font-black shadow-xs">+</button>
+            </div>
+            <span class="font-serif italic font-black text-lg sm:text-xl text-emerald-600">x</span>
+            <span class="font-black text-stone-500 text-lg">+</span>
+            <div class="flex items-center bg-orange-50 rounded-xl border border-orange-200 p-0.5">
+              <button onclick="adjustEqInput('by', -1)" class="stepper-btn w-7 h-8 sm:w-8 sm:h-9 rounded-lg bg-white text-orange-700 font-black shadow-xs">-</button>
+              <span id="val-by" class="w-8 sm:w-9 text-center font-black text-base sm:text-lg text-orange-900">0</span>
+              <button onclick="adjustEqInput('by', 1)" class="stepper-btn w-7 h-8 sm:w-8 sm:h-9 rounded-lg bg-white text-orange-700 font-black shadow-xs">+</button>
+            </div>
+            <span class="font-serif italic font-black text-lg sm:text-xl text-purple-600">y</span>
+            <span class="font-black text-stone-500 text-lg">=</span>
+            <input id="input-btotal" type="number" inputmode="numeric" placeholder="?" class="w-16 sm:w-20 h-9 sm:h-10 text-center font-black text-base sm:text-lg bg-orange-50 border-2 border-orange-200 rounded-xl text-orange-900 focus:outline-none focus:border-orange-500" />
+          </div>
+        </div>
+      </div>
+
+      <!-- 錯誤提示區 -->
+      <div id="eq-feedback" class="hidden mb-3 rounded-xl p-2.5 text-xs sm:text-sm font-bold text-center"></div>
+
+      <!-- 檢查方程按鈕 -->
+      <button id="btn-check-eq" onclick="checkEquations()" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black text-base sm:text-lg py-3 rounded-2xl shadow-lg transition transform active:scale-98 flex items-center justify-center gap-2">
+        <span>✅</span>
+        <span>核對聯立方程</span>
+      </button>
+
+      <!-- 答對後的解方程探索區 -->
+      <div id="solve-section" class="hidden mt-4 pt-4 border-t-2 border-emerald-200 bounce-pop">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-black text-emerald-800 text-sm sm:text-base flex items-center gap-1.5">
+            <span>🎉</span> 方程組建立正確！找出貨品單價：
+          </span>
+          <button id="btn-auto-solve" onclick="runEliminationDemo()" class="bg-amber-100 hover:bg-amber-200 text-amber-900 font-bold text-xs px-3 py-1.5 rounded-xl transition flex items-center gap-1">
+            <span>✨</span>
+            <span>消元法解題示範</span>
+          </button>
+        </div>
+
+        <div id="elimination-demo-box" class="hidden bg-amber-50/90 border border-amber-200 rounded-2xl p-3 mb-3 text-xs sm:text-sm space-y-1.5 text-stone-700"></div>
+
+        <div class="grid grid-cols-2 gap-3 mb-3">
+          <div class="bg-white border border-emerald-200 rounded-2xl p-2.5 flex items-center justify-between">
+            <div class="flex items-center gap-1.5">
+              <span id="solve-emoji-x" class="text-2xl">🍎</span>
+              <span class="font-serif italic font-black text-emerald-700">x = $</span>
+            </div>
+            <input id="input-sol-x" type="number" inputmode="numeric" placeholder="?" class="w-14 h-9 text-center font-black text-base bg-emerald-50 border border-emerald-300 rounded-xl text-emerald-900 focus:outline-none" />
+          </div>
+          <div class="bg-white border border-purple-200 rounded-2xl p-2.5 flex items-center justify-between">
+            <div class="flex items-center gap-1.5">
+              <span id="solve-emoji-y" class="text-2xl">🥛</span>
+              <span class="font-serif italic font-black text-purple-700">y = $</span>
+            </div>
+            <input id="input-sol-y" type="number" inputmode="numeric" placeholder="?" class="w-14 h-9 text-center font-black text-base bg-purple-50 border border-purple-300 rounded-xl text-purple-900 focus:outline-none" />
+          </div>
+        </div>
+
+        <div class="flex gap-2">
+          <button onclick="verifyUnitPrices()" class="flex-1 bg-teal-600 hover:bg-teal-700 text-white font-black py-3 rounded-2xl shadow-md transition text-sm sm:text-base">
+            核對單價 💰
+          </button>
+          <button id="btn-next-level" onclick="nextLevel()" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white font-black py-3 rounded-2xl shadow-md transition text-sm sm:text-base flex items-center justify-center gap-1">
+            <span>下一關</span>
+            <span>🚀</span>
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- 全部通關慶祝彈窗 -->
+  <div id="victory-modal" class="hidden fixed inset-0 z-30 bg-stone-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="glass-panel bg-[#FAF8F5] max-w-md w-full rounded-3xl p-6 text-center shadow-2xl border-4 border-emerald-300 bounce-pop">
+      <div class="text-6xl mb-3">🏆</div>
+      <h2 class="font-black text-2xl text-emerald-900 mb-1">百康超級市場執貨王！</h2>
+      <div class="text-xs font-bold text-emerald-700 mb-3">PAKHONG SUPERMARKET</div>
+      <p class="text-sm text-stone-600 mb-4 leading-relaxed">
+        你已成功完成百康超級市場所有執貨任務，並學會如何從生活問題中建立「聯立二元一次方程」！
+      </p>
+      <div class="bg-emerald-50 rounded-2xl p-3 mb-5 text-left text-xs sm:text-sm text-emerald-900 space-y-1 border border-emerald-200">
+        <div class="font-bold">💡 數學小總結：</div>
+        <div>1. 設兩種商品單價分別為 <span class="font-serif italic font-bold">x</span> 和 <span class="font-serif italic font-bold">y</span>。</div>
+        <div>2. 兩張不同數量的訂單，各自組成一條二元一次方程。</div>
+        <div>3. 合起來便成為「聯立二元一次方程組」！</div>
+      </div>
+      <button onclick="restartAllLevels()" class="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-black text-lg py-3.5 rounded-2xl shadow-lg transition transform hover:scale-102">
+        再玩一次 🔄
+      </button>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ==========================================
+     * 1. Web Audio API 溫和音效合成器
+     * ==========================================
+     */
+    class SoundEffects {
+      constructor() {
+        this.enabled = true;
+        this.ctx = null;
+      }
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      }
+      playPop(pitch = 520) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(pitch, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(pitch * 1.45, this.ctx.currentTime + 0.12);
+        gain.gain.setValueAtTime(0.18, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.14);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.15);
+      }
+      playRemove() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(420, this.ctx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(240, this.ctx.currentTime + 0.14);
+        gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.15);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.16);
+      }
+      playBeep() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime;
+        [0, 0.18].forEach((offset, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'square';
+          osc.frequency.setValueAtTime(idx === 0 ? 1050 : 1320, now + offset);
+          gain.gain.setValueAtTime(0.08, now + offset);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.11);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + offset);
+          osc.stop(now + offset + 0.12);
+        });
+      }
+      playSuccess() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const notes = [523.25, 659.25, 783.99, 1046.5];
+        const now = this.ctx.currentTime;
+        notes.forEach((freq, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + i * 0.09);
+          gain.gain.setValueAtTime(0.16, now + i * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.09 + 0.35);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now + i * 0.09);
+          osc.stop(now + i * 0.09 + 0.36);
+        });
+      }
+      playError() {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(210, this.ctx.currentTime);
+        osc.frequency.linearRampToValueAtTime(175, this.ctx.currentTime + 0.22);
+        gain.gain.setValueAtTime(0.09, this.ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.24);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start();
+        osc.stop(this.ctx.currentTime + 0.25);
+      }
+    }
+    const sfx = new SoundEffects();
+
+    function toggleSound() {
+      sfx.enabled = !sfx.enabled;
+      document.getElementById('btn-sound').textContent = sfx.enabled ? '🔊' : '🔇';
+      if (sfx.enabled) sfx.playPop(600);
+    }
+
+    /**
+     * ==========================================
+     * 2. 8 款豐富立體商品與 4 個無係數「1」關卡設定
+     * ==========================================
+     */
+    const PRODUCTS = {
+      apple:  { id: 'apple',  name: '富士蘋果',     emoji: '🍎', color: 0xff5252 },
+      milk:   { id: 'milk',   name: '鮮牛奶',       emoji: '🥛', color: 0x4fc3f7 },
+      bread:  { id: 'bread',  name: '牛油方包',     emoji: '🍞', color: 0xffb74d },
+      juice:  { id: 'juice',  name: '鮮榨橙汁',     emoji: '🧃', color: 0xff9800 },
+      cherry: { id: 'cherry', name: '鮮甜車厘子',   emoji: '🍒', color: 0xd32f2f },
+      jam:    { id: 'jam',    name: '士多啤梨果占', emoji: '🍓', color: 0xec407a },
+      choco:  { id: 'choco',  name: '香濃朱古力',   emoji: '🍫', color: 0x6d4c41 },
+      cookie: { id: 'cookie', name: '曲奇',         emoji: '🍪', color: 0x26a69a }
+    };
+
+    // 係數難度由淺入深（全部 >= 2，避免單數係數 1，且不在介面標示難度分級）
+    const LEVELS = [
+      {
+        // 第 1 關：可直接消元（y 的係數同為 2，兩式直接相減）
+        level: 1,
+        itemX: 'apple',  // x = $5
+        itemY: 'milk',   // y = $8
+        priceX: 5,
+        priceY: 8,
+        // 訂單 A: 3x + 2y = 31
+        orderA: { x: 3, y: 2 },
+        // 訂單 B: 2x + 2y = 26
+        orderB: { x: 2, y: 2 }
+      },
+      {
+        // 第 2 關：只需 × 一條方程（方程(1) × 2 即可令 x 係數同為 4）
+        level: 2,
+        itemX: 'cherry', // x = $6
+        itemY: 'juice',  // y = $9
+        priceX: 6,
+        priceY: 9,
+        // 訂單 A: 2x + 3y = 39
+        orderA: { x: 2, y: 3 },
+        // 訂單 B: 4x + 2y = 46
+        orderB: { x: 4, y: 2 }
+      },
+      {
+        // 第 3 關：只需 × 一條方程（方程(2) × 2 即可令 y 係數同為 4）
+        level: 3,
+        itemX: 'bread',  // x = $11
+        itemY: 'jam',    // y = $14
+        priceX: 11,
+        priceY: 14,
+        // 訂單 A: 3x + 4y = 89
+        orderA: { x: 3, y: 4 },
+        // 訂單 B: 2x + 2y = 50
+        orderB: { x: 2, y: 2 }
+      },
+      {
+        // 第 4 關：需要 × 兩條方程（需同時乘以兩條方程消元）
+        level: 4,
+        itemX: 'choco',  // x = $12
+        itemY: 'cookie', // y = $15
+        priceX: 12,
+        priceY: 15,
+        // 訂單 A: 3x + 2y = 66
+        orderA: { x: 3, y: 2 },
+        // 訂單 B: 2x + 3y = 69
+        orderB: { x: 2, y: 3 }
+      }
+    ];
+
+    /**
+     * ==========================================
+     * 3. 遊戲全域狀態
+     * ==========================================
+     */
+    const state = {
+      levelIdx: 0,
+      activeBasket: 'A',
+      basketA: { x: 0, y: 0 },
+      basketB: { x: 0, y: 0 },
+      phase: 'PICKING',
+      cameraMode: 'SHELF',
+      eqInputs: { ax: 0, ay: 0, bx: 0, by: 0 }
+    };
+
+    /**
+     * ==========================================
+     * 4. Three.js 3D 場景建構
+     * ==========================================
+     */
+    let scene, camera, renderer;
+    let raycaster, pointer;
+    const interactiveObjects = [];
+    const shelfItemAnchors = {};
+    const basketGroups = { A: null, B: null };
+    const basketItemMeshes = { A: [], B: [] };
+    const basketHighlightRings = { A: null, B: null };
+    const flyingItems = [];
+    let cashierScreenMesh = null;
+    let cashierScreenCanvas = null;
+    let cashierScreenTex = null;
+    let cashierClerkGroup = null;
+    let clerkLeftArm = null;
+    let clerkRightArm = null;
+    let clerkHead = null;
+    let hoveredMesh = null;
+
+    // 鏡頭預設視角（貨架視角偏右留出左側訂單欄空間；收銀台視角近距離清晰對準特大螢幕）
+    const CAM_PRESETS = {
+      SHELF:   { pos: new THREE.Vector3(-1.35, 5.1, 8.3), target: new THREE.Vector3(-0.35, 1.55, -0.8) },
+      CASHIER: { pos: new THREE.Vector3(4.2, 2.8, 4.75), target: new THREE.Vector3(4.55, 1.72, 0.15) }
+    };
+    const camCurrentPos = CAM_PRESETS.SHELF.pos.clone();
+    const camCurrentTarget = CAM_PRESETS.SHELF.target.clone();
+    const camGoalPos = CAM_PRESETS.SHELF.pos.clone();
+    const camGoalTarget = CAM_PRESETS.SHELF.target.clone();
+
+    let isDragging = false;
+    let dragStart = { x: 0, y: 0 };
+    let pointerDownPos = { x: 0, y: 0 };
+    let orbitYaw = 0;
+    let orbitPitch = 0;
+
+    function initThree() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0xF6F3EC);
+      scene.fog = new THREE.FogExp2(0xF6F3EC, 0.022);
+
+      camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+      camera.position.copy(camCurrentPos);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.outputEncoding = THREE.sRGBEncoding;
+      container.appendChild(renderer.domElement);
+
+      // 護眼暖白照明
+      const hemiLight = new THREE.HemisphereLight(0xFFFDF8, 0xE6DFD3, 0.9);
+      hemiLight.position.set(0, 12, 0);
+      scene.add(hemiLight);
+
+      const dirLight = new THREE.DirectionalLight(0xFFF9EE, 0.72);
+      dirLight.position.set(6, 12, 8);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 1;
+      dirLight.shadow.camera.far = 30;
+      const d = 9;
+      dirLight.shadow.camera.left = -d;
+      dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d;
+      dirLight.shadow.camera.bottom = -d;
+      scene.add(dirLight);
+
+      buildSupermarketEnvironment();
+      buildProductShelves();
+      buildShoppingBaskets();
+      buildCashierArea();
+
+      raycaster = new THREE.Raycaster();
+      pointer = new THREE.Vector2();
+
+      container.addEventListener('pointerdown', onPointerDown);
+      container.addEventListener('pointermove', onPointerMove);
+      container.addEventListener('pointerup', onPointerUp);
+      window.addEventListener('resize', onWindowResize);
+    }
+
+    function createTextTexture(text, bgColor, textColor, width = 512, height = 128, fontSize = 52) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = bgColor;
+      ctx.fillRect(0, 0, width, height);
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 8;
+      ctx.strokeRect(6, 6, width - 12, height - 12);
+      ctx.fillStyle = textColor;
+      ctx.font = `900 ${fontSize}px "Noto Sans TC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(text, width / 2, height / 2);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    function buildSupermarketEnvironment() {
+      // 柔和格紋地板
+      const tileCanvas = document.createElement('canvas');
+      tileCanvas.width = 256;
+      tileCanvas.height = 256;
+      const tctx = tileCanvas.getContext('2d');
+      tctx.fillStyle = '#F7F4ED';
+      tctx.fillRect(0, 0, 256, 256);
+      tctx.fillStyle = '#EFECE2';
+      tctx.fillRect(0, 0, 128, 128);
+      tctx.fillRect(128, 128, 128, 128);
+      const floorTex = new THREE.CanvasTexture(tileCanvas);
+      floorTex.wrapS = THREE.RepeatWrapping;
+      floorTex.wrapT = THREE.RepeatWrapping;
+      floorTex.repeat.set(14, 14);
+      floorTex.encoding = THREE.sRGBEncoding;
+
+      const floor = new THREE.Mesh(
+        new THREE.PlaneGeometry(32, 32),
+        new THREE.MeshStandardMaterial({ map: floorTex, roughness: 0.85 })
+      );
+      floor.rotation.x = -Math.PI / 2;
+      floor.receiveShadow = true;
+      scene.add(floor);
+
+      // 護眼薄荷綠背景牆
+      const backWall = new THREE.Mesh(
+        new THREE.BoxGeometry(24, 7.5, 0.3),
+        new THREE.MeshStandardMaterial({ color: 0xE2EFE4, roughness: 0.9 })
+      );
+      backWall.position.set(1, 3.75, -3.5);
+      backWall.receiveShadow = true;
+      scene.add(backWall);
+
+      // 百康超級市場 PAKHONG 立體大招牌
+      const signTex = createTextTexture('🛒 百康超級市場 PAKHONG', '#2E7D32', '#FFFFFF', 1024, 170, 56);
+      const signBoard = new THREE.Mesh(
+        new THREE.BoxGeometry(7.2, 1.15, 0.24),
+        new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.4 })
+      );
+      signBoard.position.set(0.5, 4.95, -3.28);
+      signBoard.castShadow = true;
+      scene.add(signBoard);
+
+      // 招牌左右裝飾綠植
+      [-4.2, 5.2].forEach(px => {
+        const pot = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.32, 0.24, 0.55, 14),
+          new THREE.MeshStandardMaterial({ color: 0xD7A87E, roughness: 0.7 })
+        );
+        pot.position.set(px, 0.275, -2.7);
+        pot.castShadow = true;
+        scene.add(pot);
+
+        const bush = new THREE.Mesh(
+          new THREE.SphereGeometry(0.48, 14, 12),
+          new THREE.MeshStandardMaterial({ color: 0x66BB6A, roughness: 0.65 })
+        );
+        bush.position.set(px, 0.85, -2.7);
+        bush.castShadow = true;
+        scene.add(bush);
+      });
+    }
+
+    /**
+     * 建立 8 款精緻 3D 立體商品模型
+     */
+    function createProductMesh(typeId, scale = 1) {
+      const group = new THREE.Group();
+
+      if (typeId === 'apple') {
+        const body = new THREE.Mesh(
+          new THREE.SphereGeometry(0.22, 18, 16),
+          new THREE.MeshStandardMaterial({ color: 0xEF4444, roughness: 0.35 })
+        );
+        body.scale.set(1.05, 0.94, 1.05);
+        body.position.y = 0.21;
+        body.castShadow = true;
+        group.add(body);
+
+        const stem = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.02, 0.025, 0.1, 8),
+          new THREE.MeshStandardMaterial({ color: 0x6D4C41 })
+        );
+        stem.position.y = 0.43;
+        group.add(stem);
+
+        const leaf = new THREE.Mesh(
+          new THREE.SphereGeometry(0.06, 8, 6),
+          new THREE.MeshStandardMaterial({ color: 0x4CAF50 })
+        );
+        leaf.scale.set(1.5, 0.3, 0.8);
+        leaf.position.set(0.06, 0.44, 0);
+        leaf.rotation.z = 0.4;
+        group.add(leaf);
+
+      } else if (typeId === 'milk') {
+        const box = new THREE.Mesh(
+          new THREE.BoxGeometry(0.28, 0.46, 0.28),
+          new THREE.MeshStandardMaterial({ color: 0xFFFFFF, roughness: 0.4 })
+        );
+        box.position.y = 0.23;
+        box.castShadow = true;
+        group.add(box);
+
+        const band = new THREE.Mesh(
+          new THREE.BoxGeometry(0.29, 0.18, 0.29),
+          new THREE.MeshStandardMaterial({ color: 0x38BDF8, roughness: 0.4 })
+        );
+        band.position.y = 0.22;
+        group.add(band);
+
+        const roof = new THREE.Mesh(
+          new THREE.ConeGeometry(0.2, 0.14, 4),
+          new THREE.MeshStandardMaterial({ color: 0x0284C7, roughness: 0.4 })
+        );
+        roof.position.y = 0.53;
+        roof.rotation.y = Math.PI / 4;
+        group.add(roof);
+
+      } else if (typeId === 'bread') {
+        const loaf = new THREE.Mesh(
+          new THREE.BoxGeometry(0.36, 0.26, 0.26),
+          new THREE.MeshStandardMaterial({ color: 0xF59E0B, roughness: 0.7 })
+        );
+        loaf.position.y = 0.13;
+        loaf.castShadow = true;
+        group.add(loaf);
+
+        const top = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.13, 0.13, 0.36, 14),
+          new THREE.MeshStandardMaterial({ color: 0xD97706, roughness: 0.65 })
+        );
+        top.rotation.z = Math.PI / 2;
+        top.position.y = 0.25;
+        top.castShadow = true;
+        group.add(top);
+
+      } else if (typeId === 'juice') {
+        const bottle = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.15, 0.42, 16),
+          new THREE.MeshStandardMaterial({ color: 0xFB923C, roughness: 0.3 })
+        );
+        bottle.position.y = 0.21;
+        bottle.castShadow = true;
+        group.add(bottle);
+
+        const cap = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.08, 0.08, 0.08, 12),
+          new THREE.MeshStandardMaterial({ color: 0x16A34A })
+        );
+        cap.position.y = 0.45;
+        group.add(cap);
+
+        const straw = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.015, 0.015, 0.18, 8),
+          new THREE.MeshStandardMaterial({ color: 0xFFFFFF })
+        );
+        straw.position.set(0.06, 0.5, 0);
+        straw.rotation.z = -0.25;
+        group.add(straw);
+
+      } else if (typeId === 'cherry') {
+        // 雙顆鮮甜車厘子 + 綠色果柄與小葉
+        const cherryMat = new THREE.MeshStandardMaterial({ color: 0xC62828, roughness: 0.25 });
+        const stemMat = new THREE.MeshStandardMaterial({ color: 0x558B2F, roughness: 0.6 });
+
+        const c1 = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 14), cherryMat);
+        c1.position.set(-0.11, 0.14, 0.03);
+        c1.castShadow = true;
+        group.add(c1);
+
+        const c2 = new THREE.Mesh(new THREE.SphereGeometry(0.14, 16, 14), cherryMat);
+        c2.position.set(0.11, 0.14, -0.03);
+        c2.castShadow = true;
+        group.add(c2);
+
+        const stem1 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.28, 8), stemMat);
+        stem1.position.set(-0.05, 0.34, 0.01);
+        stem1.rotation.z = -0.35;
+        group.add(stem1);
+
+        const stem2 = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.28, 8), stemMat);
+        stem2.position.set(0.05, 0.34, -0.01);
+        stem2.rotation.z = 0.35;
+        group.add(stem2);
+
+        const leafGeo = new THREE.SphereGeometry(0.08, 10, 8);
+        leafGeo.scale(1.6, 0.3, 0.8);
+        const leaf = new THREE.Mesh(leafGeo, new THREE.MeshStandardMaterial({ color: 0x66BB6A }));
+        leaf.position.set(0.08, 0.47, 0);
+        leaf.rotation.z = 0.3;
+        group.add(leaf);
+
+      } else if (typeId === 'jam') {
+        const jar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.16, 0.16, 0.34, 16),
+          new THREE.MeshStandardMaterial({ color: 0xEC407A, roughness: 0.25 })
+        );
+        jar.position.y = 0.17;
+        jar.castShadow = true;
+        group.add(jar);
+
+        const label = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.165, 0.165, 0.15, 16),
+          new THREE.MeshStandardMaterial({ color: 0xFFF8E1, roughness: 0.5 })
+        );
+        label.position.y = 0.17;
+        group.add(label);
+
+        const lid = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.17, 0.17, 0.07, 16),
+          new THREE.MeshStandardMaterial({ color: 0xF43F5E, roughness: 0.4 })
+        );
+        lid.position.y = 0.37;
+        group.add(lid);
+
+      } else if (typeId === 'choco') {
+        const bar = new THREE.Mesh(
+          new THREE.BoxGeometry(0.32, 0.42, 0.12),
+          new THREE.MeshStandardMaterial({ color: 0x6D4C41, roughness: 0.45 })
+        );
+        bar.position.y = 0.21;
+        bar.castShadow = true;
+        group.add(bar);
+
+        const wrapper = new THREE.Mesh(
+          new THREE.BoxGeometry(0.33, 0.24, 0.13),
+          new THREE.MeshStandardMaterial({ color: 0xEF5350, roughness: 0.4 })
+        );
+        wrapper.position.y = 0.14;
+        group.add(wrapper);
+
+      } else if (typeId === 'cookie') {
+        const tin = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.2, 0.2, 0.26, 18),
+          new THREE.MeshStandardMaterial({ color: 0x26A69A, roughness: 0.35 })
+        );
+        tin.position.y = 0.13;
+        tin.castShadow = true;
+        group.add(tin);
+
+        const tinLid = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.21, 0.21, 0.06, 18),
+          new THREE.MeshStandardMaterial({ color: 0xFFCA28, roughness: 0.3 })
+        );
+        tinLid.position.y = 0.28;
+        group.add(tinLid);
+      }
+
+      group.scale.setScalar(scale);
+      return group;
+    }
+
+    /**
+     * 建立兩座放大版貨架，共擺放全部 8 款放大立體商品與清晰大標籤
+     */
+    function buildProductShelves() {
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0xD7B38C, roughness: 0.75 });
+      const darkWoodMat = new THREE.MeshStandardMaterial({ color: 0xB88E63, roughness: 0.8 });
+
+      const shelfConfigs = [
+        {
+          x: -2.25, z: -1.85,
+          topRow: ['apple', 'milk'],
+          botRow: ['cherry', 'jam']
+        },
+        {
+          x: 1.05, z: -1.85,
+          topRow: ['bread', 'juice'],
+          botRow: ['choco', 'cookie']
+        }
+      ];
+
+      shelfConfigs.forEach(cfg => {
+        const shelfGroup = new THREE.Group();
+        shelfGroup.position.set(cfg.x, 0, cfg.z);
+
+        // 放大側板與背板（總寬約 3.0，高 3.15）
+        [-1.45, 1.45].forEach(lx => {
+          const side = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.15, 1.12), darkWoodMat);
+          side.position.set(lx, 1.575, 0);
+          side.castShadow = true;
+          side.receiveShadow = true;
+          shelfGroup.add(side);
+        });
+        const back = new THREE.Mesh(new THREE.BoxGeometry(3.04, 3.15, 0.1), woodMat);
+        back.position.set(0, 1.575, -0.52);
+        back.receiveShadow = true;
+        shelfGroup.add(back);
+
+        // 三層加厚木板
+        [0.16, 1.48, 2.82].forEach(py => {
+          const plank = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.13, 1.1), woodMat);
+          plank.position.set(0, py, 0);
+          plank.castShadow = true;
+          plank.receiveShadow = true;
+          shelfGroup.add(plank);
+        });
+
+        scene.add(shelfGroup);
+
+        // 擺放上層與下層共 4 款商品
+        const rows = [
+          { items: cfg.topRow, y: 1.545 },
+          { items: cfg.botRow, y: 0.225 }
+        ];
+
+        rows.forEach(row => {
+          row.items.forEach((prodId, colIdx) => {
+            const localX = colIdx === 0 ? -0.7 : 0.7;
+            const worldX = cfg.x + localX;
+            const worldY = row.y;
+            const worldZ = cfg.z;
+
+            shelfItemAnchors[prodId] = new THREE.Vector3(worldX, worldY + 0.35, worldZ + 0.2);
+
+            // 每款商品陳列 2x2 共 4 個特大立體物件（scale = 1.62），全部可點擊
+            for (let r = 0; r < 2; r++) {
+              for (let c = 0; c < 2; c++) {
+                const mesh = createProductMesh(prodId, 1.62);
+                mesh.position.set(
+                  worldX + (c - 0.5) * 0.62,
+                  worldY,
+                  worldZ + (r - 0.35) * 0.48
+                );
+                mesh.userData = { interactType: 'SHELF_ITEM', productId: prodId };
+                scene.add(mesh);
+                interactiveObjects.push(mesh);
+              }
+            }
+
+            // 特大貨架層板前緣商品標籤（寬 1.36 × 高 0.42）
+            const prod = PRODUCTS[prodId];
+            const tagTex = createTextTexture(`${prod.emoji} ${prod.name}`, '#FFFDF7', '#3E3A36', 340, 108, 38);
+            const tag = new THREE.Mesh(
+              new THREE.PlaneGeometry(1.36, 0.42),
+              new THREE.MeshBasicMaterial({ map: tagTex })
+            );
+            tag.position.set(worldX, worldY - 0.11, worldZ + 0.58);
+            tag.userData = { interactType: 'SHELF_ITEM', productId: prodId };
+            scene.add(tag);
+            interactiveObjects.push(tag);
+          });
+        });
+      });
+    }
+
+    /**
+     * 建立無蓋敞開式購物籃 A（藍）與 B（橙）
+     */
+    function buildShoppingBaskets() {
+      const basketConfigs = [
+        { key: 'A', x: -1.45, z: 2.15, color: 0x3B82F6, rimColor: 0x1D4ED8, label: '訂單 A (藍籃)' },
+        { key: 'B', x: 0.65,  z: 2.15, color: 0xF97316, rimColor: 0xC2410C, label: '訂單 B (橙籃)' }
+      ];
+
+      basketConfigs.forEach(cfg => {
+        const group = new THREE.Group();
+        group.position.set(cfg.x, 0, cfg.z);
+        // 微微前傾讓學生看清籃內所有商品
+        group.rotation.x = 0.14;
+
+        // 籃底板
+        const bottom = new THREE.Mesh(
+          new THREE.BoxGeometry(1.48, 0.08, 1.12),
+          new THREE.MeshStandardMaterial({ color: cfg.color, roughness: 0.55 })
+        );
+        bottom.position.y = 0.04;
+        bottom.castShadow = true;
+        bottom.receiveShadow = true;
+        bottom.userData = { interactType: 'BASKET_BASE', basketKey: cfg.key };
+        group.add(bottom);
+        interactiveObjects.push(bottom);
+
+        // 低矮半透明四面網格壁（完全無蓋，一眼看清內部貨物）
+        const wallMat = new THREE.MeshStandardMaterial({
+          color: cfg.color,
+          transparent: true,
+          opacity: 0.48,
+          roughness: 0.45
+        });
+        const wallH = 0.34;
+        const frontWall = new THREE.Mesh(new THREE.BoxGeometry(1.48, wallH, 0.05), wallMat);
+        frontWall.position.set(0, 0.08 + wallH / 2, 0.535);
+        group.add(frontWall);
+
+        const backWall = new THREE.Mesh(new THREE.BoxGeometry(1.48, wallH, 0.05), wallMat);
+        backWall.position.set(0, 0.08 + wallH / 2, -0.535);
+        group.add(backWall);
+
+        const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.05, wallH, 1.07), wallMat);
+        leftWall.position.set(-0.715, 0.08 + wallH / 2, 0);
+        group.add(leftWall);
+
+        const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.05, wallH, 1.07), wallMat);
+        rightWall.position.set(0.715, 0.08 + wallH / 2, 0);
+        group.add(rightWall);
+
+        // 頂部細邊框（不遮擋開口）
+        const rimMat = new THREE.MeshStandardMaterial({ color: cfg.rimColor, roughness: 0.4 });
+        const rimY = 0.08 + wallH;
+        const rimFront = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.045, 0.07), rimMat);
+        rimFront.position.set(0, rimY, 0.54);
+        group.add(rimFront);
+
+        const rimBack = new THREE.Mesh(new THREE.BoxGeometry(1.54, 0.045, 0.07), rimMat);
+        rimBack.position.set(0, rimY, -0.54);
+        group.add(rimBack);
+
+        const rimLeft = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 1.14), rimMat);
+        rimLeft.position.set(-0.735, rimY, 0);
+        group.add(rimLeft);
+
+        const rimRight = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.045, 1.14), rimMat);
+        rimRight.position.set(0.735, rimY, 0);
+        group.add(rimRight);
+
+        // 籃前名牌
+        const signTex = createTextTexture(cfg.label, cfg.key === 'A' ? '#EFF6FF' : '#FFF7ED', cfg.key === 'A' ? '#1E3A8A' : '#7C2D12', 256, 64, 26);
+        const sign = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.0, 0.24),
+          new THREE.MeshBasicMaterial({ map: signTex })
+        );
+        sign.position.set(0, 0.22, 0.565);
+        sign.userData = { interactType: 'BASKET_BASE', basketKey: cfg.key };
+        group.add(sign);
+        interactiveObjects.push(sign);
+
+        // 地面發光選中光環
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(0.88, 1.04, 32),
+          new THREE.MeshBasicMaterial({ color: cfg.color, side: THREE.DoubleSide, transparent: true, opacity: 0.85 })
+        );
+        ring.rotation.x = -Math.PI / 2;
+        ring.position.set(cfg.x, 0.015, cfg.z);
+        scene.add(ring);
+        basketHighlightRings[cfg.key] = ring;
+
+        scene.add(group);
+        basketGroups[cfg.key] = group;
+      });
+    }
+
+    /**
+     * 建立收銀櫃台、特大高清電子顯示屏與表情生動有臉的 3D 收銀員
+     */
+    function buildCashierArea() {
+      const counterGroup = new THREE.Group();
+      counterGroup.position.set(4.55, 0, 0.35);
+
+      // 收銀櫃台主體
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(2.3, 1.05, 1.35),
+        new THREE.MeshStandardMaterial({ color: 0xFAF6EE, roughness: 0.65 })
+      );
+      body.position.y = 0.525;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      counterGroup.add(body);
+
+      // 綠色裝飾腰線與木紋檯面
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(2.34, 0.16, 1.39),
+        new THREE.MeshStandardMaterial({ color: 0x2E7D32, roughness: 0.5 })
+      );
+      stripe.position.y = 0.56;
+      counterGroup.add(stripe);
+
+      const top = new THREE.Mesh(
+        new THREE.BoxGeometry(2.42, 0.1, 1.46),
+        new THREE.MeshStandardMaterial({ color: 0xC89F74, roughness: 0.55 })
+      );
+      top.position.y = 1.08;
+      top.castShadow = true;
+      counterGroup.add(top);
+      // 特大高清 POS 收銀機顯示屏（寬 1.32 × 高 0.86，往左移至 x = -0.48 避免遮擋收銀員）
+      const monitorStand = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.08, 0.12, 0.35, 12),
+        new THREE.MeshStandardMaterial({ color: 0x37474F })
+      );
+      monitorStand.position.set(-0.48, 1.28, 0.15);
+      counterGroup.add(monitorStand);
+
+      const monitorBezel = new THREE.Mesh(
+        new THREE.BoxGeometry(1.42, 0.94, 0.1),
+        new THREE.MeshStandardMaterial({ color: 0x263238, roughness: 0.35 })
+      );
+      monitorBezel.position.set(-0.48, 1.82, 0.18);
+      monitorBezel.rotation.x = -0.1;
+      monitorBezel.rotation.y = -0.15;
+      monitorBezel.castShadow = true;
+      counterGroup.add(monitorBezel);
+
+      // 動態高清螢幕畫布
+      cashierScreenCanvas = document.createElement('canvas');
+      cashierScreenCanvas.width = 768;
+      cashierScreenCanvas.height = 512;
+      cashierScreenTex = new THREE.CanvasTexture(cashierScreenCanvas);
+      cashierScreenTex.encoding = THREE.sRGBEncoding;
+
+      cashierScreenMesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.32, 0.86),
+        new THREE.MeshBasicMaterial({ map: cashierScreenTex })
+      );
+      cashierScreenMesh.position.set(-0.48, 1.82, 0.235);
+      cashierScreenMesh.rotation.x = -0.1;
+      cashierScreenMesh.rotation.y = -0.15;
+      cashierScreenMesh.userData = { interactType: 'CASHIER_SCREEN' };
+      counterGroup.add(cashierScreenMesh);
+      interactiveObjects.push(cashierScreenMesh);
+
+      updateCashierScreenDisplay('READY');
+      // 收銀台上方吊牌（改為 CASHIER）
+      const signTex = createTextTexture('📟 CASHIER', '#F59E0B', '#FFFFFF', 512, 112, 48);
+      const sign = new THREE.Mesh(
+        new THREE.BoxGeometry(1.85, 0.45, 0.12),
+        new THREE.MeshStandardMaterial({ map: signTex })
+      );
+      sign.position.set(0, 3.05, -0.25);
+      counterGroup.add(sign);
+
+      // 高挑生動有臉的 3D 收銀員（站在收銀桌後方右側 x = 0.85, z = -1.05，完整露出上半身與笑臉，完全不被顯示屏遮擋）
+      cashierClerkGroup = new THREE.Group();
+      cashierClerkGroup.position.set(0.85, 0.78, -1.05);
+      cashierClerkGroup.scale.setScalar(1.18);
+
+      // 雙腿（讓收銀員自然站立於地面）
+      const legMat = new THREE.MeshStandardMaterial({ color: 0x37474F, roughness: 0.7 });
+      [-0.1, 0.1].forEach(lx => {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.66, 10), legMat);
+        leg.position.set(lx, -0.33, 0);
+        leg.castShadow = true;
+        cashierClerkGroup.add(leg);
+      });
+
+      // 制服身體與圍裙
+      const torso = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.24, 0.29, 0.72, 16),
+        new THREE.MeshStandardMaterial({ color: 0x2E7D32, roughness: 0.6 })
+      );
+      torso.position.y = 0.36;
+      torso.castShadow = true;
+      cashierClerkGroup.add(torso);
+
+      const apron = new THREE.Mesh(
+        new THREE.BoxGeometry(0.36, 0.56, 0.08),
+        new THREE.MeshStandardMaterial({ color: 0xFFFDF7, roughness: 0.6 })
+      );
+      apron.position.set(0, 0.34, 0.23);
+      cashierClerkGroup.add(apron);
+
+      // 圓潤可愛的頭部與五官（眼睛、腮紅、微笑）
+      clerkHead = new THREE.Group();
+      clerkHead.position.set(0, 0.96, 0.02);
+
+      const headBall = new THREE.Mesh(
+        new THREE.SphereGeometry(0.26, 20, 18),
+        new THREE.MeshStandardMaterial({ color: 0xFFDBB8, roughness: 0.55 })
+      );
+      headBall.castShadow = true;
+      clerkHead.add(headBall);
+
+      // 頭髮與百康綠遮陽帽
+      const hair = new THREE.Mesh(
+        new THREE.SphereGeometry(0.27, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.55),
+        new THREE.MeshStandardMaterial({ color: 0x3E2723, roughness: 0.7 })
+      );
+      hair.rotation.x = -0.25;
+      clerkHead.add(hair);
+
+      const capCrown = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.23, 0.25, 0.12, 16),
+        new THREE.MeshStandardMaterial({ color: 0x1B5E20 })
+      );
+      capCrown.position.y = 0.21;
+      clerkHead.add(capCrown);
+
+      const capVisor = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.26, 0.26, 0.03, 16, 1, false, -Math.PI * 0.35, Math.PI * 0.7),
+        new THREE.MeshStandardMaterial({ color: 0x43A047 })
+      );
+      capVisor.position.set(0, 0.16, 0.09);
+      clerkHead.add(capVisor);
+
+      // 靈動大眼睛 + 白色高光
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1F2937 });
+      const glintMat = new THREE.MeshBasicMaterial({ color: 0xFFFFFF });
+      [-0.085, 0.085].forEach(ex => {
+        const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), eyeMat);
+        eye.position.set(ex, 0.03, 0.242);
+        clerkHead.add(eye);
+
+        const glint = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), glintMat);
+        glint.position.set(ex + 0.01, 0.042, 0.268);
+        clerkHead.add(glint);
+      });
+
+      // 紅潤腮紅
+      const blushMat = new THREE.MeshBasicMaterial({ color: 0xFF8A80, transparent: true, opacity: 0.75 });
+      [-0.135, 0.135].forEach(bx => {
+        const blush = new THREE.Mesh(new THREE.CircleGeometry(0.035, 12), blushMat);
+        blush.position.set(bx, -0.025, 0.248);
+        blush.rotation.y = bx < 0 ? -0.35 : 0.35;
+        clerkHead.add(blush);
+      });
+
+      // 開朗微笑弧線
+      const smile = new THREE.Mesh(
+        new THREE.TorusGeometry(0.055, 0.011, 8, 16, Math.PI * 0.8),
+        new THREE.MeshBasicMaterial({ color: 0xC62828 })
+      );
+      smile.position.set(0, -0.045, 0.25);
+      smile.rotation.z = Math.PI * 1.1;
+      clerkHead.add(smile);
+
+      cashierClerkGroup.add(clerkHead);
+
+      // 左右手臂（結算時會開心揮手）
+      const armMat = new THREE.MeshStandardMaterial({ color: 0x2E7D32 });
+      clerkLeftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 10), armMat);
+      clerkLeftArm.position.set(-0.31, 0.48, 0.05);
+      clerkLeftArm.rotation.z = 0.35;
+      cashierClerkGroup.add(clerkLeftArm);
+
+      clerkRightArm = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.42, 10), armMat);
+      clerkRightArm.position.set(0.31, 0.48, 0.05);
+      clerkRightArm.rotation.z = -0.35;
+      cashierClerkGroup.add(clerkRightArm);
+
+      counterGroup.add(cashierClerkGroup);
+      scene.add(counterGroup);
+    }
+
+    /**
+     * 更新特大收銀顯示屏畫面內容
+     */
+    function updateCashierScreenDisplay(mode) {
+      if (!cashierScreenCanvas || !cashierScreenTex) return;
+      const ctx = cashierScreenCanvas.getContext('2d');
+      const w = cashierScreenCanvas.width;
+      const h = cashierScreenCanvas.height;
+
+      // 深墨綠護眼高對比螢幕底色
+      ctx.fillStyle = '#0F291E';
+      ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = '#34D399';
+      ctx.lineWidth = 10;
+      ctx.strokeRect(10, 10, w - 20, h - 20);
+
+      // 頂部標題欄
+      ctx.fillStyle = '#14532D';
+      ctx.fillRect(16, 16, w - 32, 74);
+      ctx.fillStyle = '#ECFDF5';
+      ctx.font = '900 34px "Noto Sans TC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('🛒 百康超級市場 PAKHONG POS', w / 2, 54);
+
+      const lvl = LEVELS[state.levelIdx];
+      const prodX = PRODUCTS[lvl.itemX];
+      const prodY = PRODUCTS[lvl.itemY];
+
+      if (mode === 'READY') {
+        ctx.fillStyle = '#A7F3D0';
+        ctx.font = '700 36px "Noto Sans TC", sans-serif';
+        ctx.fillText('歡迎光臨！請先執齊兩張訂單', w / 2, h / 2 - 20);
+        ctx.fillStyle = '#FDE68A';
+        ctx.font = '700 28px "Noto Sans TC", sans-serif';
+        ctx.fillText('執齊後點擊此螢幕即可「嘟」機埋單', w / 2, h / 2 + 45);
+      } else {
+        const totalA = lvl.orderA.x * lvl.priceX + lvl.orderA.y * lvl.priceY;
+        const totalB = lvl.orderB.x * lvl.priceX + lvl.orderB.y * lvl.priceY;
+
+        // 訂單 A 區塊
+        ctx.fillStyle = 'rgba(59, 130, 246, 0.22)';
+        ctx.fillRect(34, 112, w - 68, 165);
+        ctx.strokeStyle = '#60A5FA';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(34, 112, w - 68, 165);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#93C5FD';
+        ctx.font = '900 28px "Noto Sans TC", sans-serif';
+        ctx.fillText('🔵 訂單 A（藍色籃子）', 56, 152);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 38px "Noto Sans TC", sans-serif';
+        ctx.fillText(`${lvl.orderA.x} × ${prodX.emoji}  +  ${lvl.orderA.y} × ${prodY.emoji}`, 56, 222);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FDE047';
+        ctx.font = '900 46px "Noto Sans TC", sans-serif';
+        ctx.fillText(`= $${totalA}`, w - 58, 222);
+
+        // 訂單 B 區塊
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.22)';
+        ctx.fillRect(34, 300, w - 68, 165);
+        ctx.strokeStyle = '#FB923C';
+        ctx.lineWidth = 4;
+        ctx.strokeRect(34, 300, w - 68, 165);
+
+        ctx.textAlign = 'left';
+        ctx.fillStyle = '#FDBA74';
+        ctx.font = '900 28px "Noto Sans TC", sans-serif';
+        ctx.fillText('🟠 訂單 B（橙色籃子）', 56, 340);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = '900 38px "Noto Sans TC", sans-serif';
+        ctx.fillText(`${lvl.orderB.x} × ${prodX.emoji}  +  ${lvl.orderB.y} × ${prodY.emoji}`, 56, 410);
+
+        ctx.textAlign = 'right';
+        ctx.fillStyle = '#FDE047';
+        ctx.font = '900 46px "Noto Sans TC", sans-serif';
+        ctx.fillText(`= $${totalB}`, w - 58, 410);
+      }
+
+      cashierScreenTex.needsUpdate = true;
+    }
+
+    /**
+     * ==========================================
+     * 5. 3D 射線點擊、懸停高亮與拋物線飛入/放回
+     * ==========================================
+     */
+    function findInteractiveRoot(obj) {
+      let curr = obj;
+      while (curr) {
+        if (curr.userData && curr.userData.interactType) return curr;
+        curr = curr.parent;
+      }
+      return null;
+    }
+
+    function setMeshHighlight(mesh, active) {
+      if (!mesh) return;
+      mesh.traverse(child => {
+        if (child.isMesh && child.material && child.material.emissive) {
+          child.material.emissive.setHex(active ? 0x333322 : 0x000000);
+        }
+      });
+    }
+
+    function onPointerDown(e) {
+      isDragging = true;
+      dragStart = { x: e.clientX, y: e.clientY };
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    }
+
+    function onPointerMove(e) {
+      if (isDragging) {
+        const dx = e.clientX - dragStart.x;
+        const dy = e.clientY - dragStart.y;
+        dragStart = { x: e.clientX, y: e.clientY };
+        orbitYaw -= dx * 0.0055;
+        orbitPitch = Math.max(-0.35, Math.min(0.45, orbitPitch - dy * 0.0045));
+      }
+
+      // 懸停偵測顯示提示浮標
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveObjects, true);
+      const pill = document.getElementById('hover-pill');
+
+      let targetRoot = null;
+      for (let i = 0; i < hits.length; i++) {
+        const r = findInteractiveRoot(hits[i].object);
+        if (r) {
+          targetRoot = r;
+          break;
+        }
+      }
+
+      if (hoveredMesh !== targetRoot) {
+        setMeshHighlight(hoveredMesh, false);
+        hoveredMesh = targetRoot;
+        setMeshHighlight(hoveredMesh, true);
+      }
+
+      if (targetRoot) {
+        const u = targetRoot.userData;
+        let text = '';
+        if (u.interactType === 'SHELF_ITEM') {
+          const prod = PRODUCTS[u.productId];
+          const bName = state.activeBasket === 'A' ? '藍色籃子' : '橙色籃子';
+          text = `${prod.emoji} ${prod.name} ➔ 放入${bName}`;
+        } else if (u.interactType === 'BASKET_ITEM') {
+          const prod = PRODUCTS[u.productId];
+          text = `↩️ 點擊放回 ${prod.emoji} ${prod.name}`;
+        } else if (u.interactType === 'BASKET_BASE') {
+          text = u.basketKey === 'A' ? '🔵 切換至訂單 A（藍色籃子）' : '🟠 切換至訂單 B（橙色籃子）';
+        } else if (u.interactType === 'CASHIER_SCREEN') {
+          text = '📟 點擊收銀顯示屏埋單';
+        }
+        if (text) {
+          pill.textContent = text;
+          pill.style.left = `${Math.min(window.innerWidth - 190, e.clientX + 14)}px`;
+          pill.style.top = `${Math.max(12, e.clientY - 28)}px`;
+          pill.classList.remove('hidden');
+          document.getElementById('canvas-container').style.cursor = 'pointer';
+          return;
+        }
+      }
+
+      pill.classList.add('hidden');
+      document.getElementById('canvas-container').style.cursor = isDragging ? 'grabbing' : 'grab';
+    }
+
+    function onPointerUp(e) {
+      isDragging = false;
+      const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (moveDist > 8) return; // 拖曳旋轉鏡頭時不觸發點擊
+
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveObjects, true);
+
+      for (let i = 0; i < hits.length; i++) {
+        const root = findInteractiveRoot(hits[i].object);
+        if (!root) continue;
+        const u = root.userData;
+
+        if (u.interactType === 'SHELF_ITEM') {
+          pickItemFromShelf(u.productId);
+          return;
+        } else if (u.interactType === 'BASKET_ITEM') {
+          removeItemFromBasket(u.basketKey, u.varKey);
+          return;
+        } else if (u.interactType === 'BASKET_BASE') {
+          selectBasket(u.basketKey);
+          return;
+        } else if (u.interactType === 'CASHIER_SCREEN') {
+          if (state.phase === 'READY_CHECKOUT') {
+            scanOrdersAtCashier();
+          } else {
+            showToast('🛒', '請先執齊訂單 A 與訂單 B 嘅貨品！');
+          }
+          return;
+        }
+      }
+    }
+
+    function pickItemFromShelf(productId) {
+      if (state.phase === 'EQUATION') return;
+      const lvl = LEVELS[state.levelIdx];
+      let varKey = null;
+      if (productId === lvl.itemX) varKey = 'x';
+      else if (productId === lvl.itemY) varKey = 'y';
+
+      if (!varKey) {
+        sfx.playError();
+        const prod = PRODUCTS[productId];
+        showToast('🧐', `今張訂單唔需要 ${prod.emoji} ${prod.name} 喔！`);
+        return;
+      }
+
+      const bKey = state.activeBasket;
+      const targetOrder = bKey === 'A' ? lvl.orderA : lvl.orderB;
+      const currentBasket = bKey === 'A' ? state.basketA : state.basketB;
+
+      // 允許學生多放 1 件以體驗「放多了可點擊籃內商品放回」
+      if (currentBasket[varKey] >= targetOrder[varKey] + 2) {
+        sfx.playError();
+        showToast('🧺', '呢個籃放得太多啦！可以點擊籃內貨品放回貨架');
+        return;
+      }
+
+      currentBasket[varKey] += 1;
+      sfx.playPop(bKey === 'A' ? 540 : 620);
+
+      // 拋物線飛入購物籃動畫
+      const startPos = shelfItemAnchors[productId].clone();
+      const basketWorld = basketGroups[bKey].position.clone();
+      const endPos = basketWorld.clone().add(new THREE.Vector3(0, 0.35, 0));
+
+      const flyMesh = createProductMesh(productId, 0.92);
+      flyMesh.position.copy(startPos);
+      scene.add(flyMesh);
+
+      flyingItems.push({
+        mesh: flyMesh,
+        start: startPos,
+        end: endPos,
+        progress: 0,
+        onArrive: () => {
+          rebuildBasketVisualItems(bKey);
+        }
+      });
+
+      updateOrderCardsUI();
+      checkAllOrdersComplete();
+    }
+
+    function removeItemFromBasket(bKey, varKey) {
+      const currentBasket = bKey === 'A' ? state.basketA : state.basketB;
+      if (currentBasket[varKey] <= 0) return;
+
+      const lvl = LEVELS[state.levelIdx];
+      const productId = varKey === 'x' ? lvl.itemX : lvl.itemY;
+
+      currentBasket[varKey] -= 1;
+      sfx.playRemove();
+      rebuildBasketVisualItems(bKey);
+
+      // 拋物線飛回貨架動畫
+      const startPos = basketGroups[bKey].position.clone().add(new THREE.Vector3(0, 0.35, 0));
+      const endPos = shelfItemAnchors[productId].clone();
+
+      const flyMesh = createProductMesh(productId, 0.92);
+      flyMesh.position.copy(startPos);
+      scene.add(flyMesh);
+
+      flyingItems.push({
+        mesh: flyMesh,
+        start: startPos,
+        end: endPos,
+        progress: 0,
+        onArrive: null
+      });
+
+      showToast('↩️', `已將 1 件 ${PRODUCTS[productId].emoji} ${PRODUCTS[productId].name} 放回貨架`);
+      updateOrderCardsUI();
+      checkAllOrdersComplete();
+    }
+
+    function rebuildBasketVisualItems(bKey) {
+      // 清除舊有籃內 3D 物件與射線註冊
+      basketItemMeshes[bKey].forEach(m => {
+        basketGroups[bKey].remove(m);
+        const idx = interactiveObjects.indexOf(m);
+        if (idx !== -1) interactiveObjects.splice(idx, 1);
+      });
+      basketItemMeshes[bKey] = [];
+
+      const lvl = LEVELS[state.levelIdx];
+      const counts = bKey === 'A' ? state.basketA : state.basketB;
+      const itemsList = [];
+      for (let i = 0; i < counts.x; i++) itemsList.push({ productId: lvl.itemX, varKey: 'x' });
+      for (let i = 0; i < counts.y; i++) itemsList.push({ productId: lvl.itemY, varKey: 'y' });
+
+      itemsList.forEach((entry, idx) => {
+        const col = idx % 3;
+        const row = Math.floor(idx / 3) % 2;
+        const layer = Math.floor(idx / 6);
+
+        const mesh = createProductMesh(entry.productId, 0.85);
+        mesh.position.set(
+          (col - 1) * 0.42,
+          0.1 + layer * 0.28,
+          (row - 0.5) * 0.42
+        );
+        mesh.userData = {
+          interactType: 'BASKET_ITEM',
+          basketKey: bKey,
+          varKey: entry.varKey,
+          productId: entry.productId
+        };
+        basketGroups[bKey].add(mesh);
+        basketItemMeshes[bKey].push(mesh);
+        interactiveObjects.push(mesh);
+      });
+    }
+
+    /**
+     * ==========================================
+     * 6. 訂單介面、鏡頭引導與聯立方程驗證邏輯
+     * ==========================================
+     */
+    function selectBasket(bKey) {
+      if (state.activeBasket === bKey) return;
+      state.activeBasket = bKey;
+      sfx.playPop(bKey === 'A' ? 480 : 560);
+      updateOrderCardsUI();
+    }
+
+    function updateOrderCardsUI() {
+      const lvl = LEVELS[state.levelIdx];
+      const prodX = PRODUCTS[lvl.itemX];
+      const prodY = PRODUCTS[lvl.itemY];
+
+      ['A', 'B'].forEach(key => {
+        const isA = key === 'A';
+        const card = document.getElementById(isA ? 'card-order-a' : 'card-order-b');
+        const badge = document.getElementById(isA ? 'status-badge-a' : 'status-badge-b');
+        const container = document.getElementById(isA ? 'items-order-a' : 'items-order-b');
+        const target = isA ? lvl.orderA : lvl.orderB;
+        const current = isA ? state.basketA : state.basketB;
+
+        const exactDone = current.x === target.x && current.y === target.y;
+        const isActive = state.activeBasket === key;
+
+        card.className = `glass-panel rounded-2xl p-2 sm:p-2.5 cursor-pointer transition-all relative ${
+          isActive
+            ? (isA ? 'basket-card-active-a' : 'basket-card-active-b')
+            : 'opacity-90 hover:opacity-100'
+        }`;
+
+        if (exactDone) {
+          badge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-500 text-white';
+          badge.textContent = '已完成 ✓';
+        } else if (isActive) {
+          badge.className = `text-[10px] font-bold px-1.5 py-0.5 rounded-full text-white ${isA ? 'bg-blue-600' : 'bg-orange-500'}`;
+          badge.textContent = '執貨中';
+        } else {
+          badge.className = 'text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-stone-200 text-stone-600';
+          badge.textContent = '點擊切換';
+        }
+
+        const renderRow = (prod, curVal, tgtVal) => {
+          const over = curVal > tgtVal;
+          const ok = curVal === tgtVal;
+          const numColor = over ? 'text-rose-600 font-black' : (ok ? 'text-emerald-600 font-black' : 'text-stone-800 font-bold');
+          return `
+            <div class="flex items-center justify-between text-xs px-1 py-0.5 rounded-lg ${over ? 'bg-rose-50' : (ok ? 'bg-emerald-50/80' : '')}">
+              <span class="flex items-center gap-1 truncate font-bold text-stone-700">
+                <span>${prod.emoji}</span>
+                <span class="truncate">${prod.name}</span>
+              </span>
+              <span class="${numColor} shrink-0">${curVal}/${tgtVal}${over ? ' (多左)' : ''}</span>
+            </div>
+          `;
+        };
+
+        container.innerHTML = renderRow(prodX, current.x, target.x) + renderRow(prodY, current.y, target.y);
+      });
+    }
+
+    function checkAllOrdersComplete() {
+      const lvl = LEVELS[state.levelIdx];
+      const doneA = state.basketA.x === lvl.orderA.x && state.basketA.y === lvl.orderA.y;
+      const doneB = state.basketB.x === lvl.orderB.x && state.basketB.y === lvl.orderB.y;
+
+      const btnGo = document.getElementById('btn-go-checkout');
+      const btnScan = document.getElementById('btn-scan-cashier');
+      const hint = document.getElementById('step-hint-text');
+
+      // 若剛執齊 A 且 B 未齊，自動貼心切換至 B
+      if (doneA && !doneB && state.activeBasket === 'A') {
+        setTimeout(() => {
+          if (state.basketA.x === lvl.orderA.x && state.basketA.y === lvl.orderA.y) {
+            state.activeBasket = 'B';
+            updateOrderCardsUI();
+            showToast('🟠', '訂單 A 執齊啦！已自動切換至訂單 B（橙色籃子）');
+          }
+        }, 420);
+      }
+
+      if (doneA && doneB) {
+        state.phase = 'READY_CHECKOUT';
+        hint.textContent = '兩張訂單都執齊啦！請前往收銀台埋單';
+        if (state.cameraMode === 'SHELF') {
+          btnGo.classList.remove('hidden');
+          btnScan.classList.add('hidden');
+        } else {
+          btnGo.classList.add('hidden');
+          btnScan.classList.remove('hidden');
+        }
+      } else {
+        state.phase = 'PICKING';
+        hint.textContent = '點擊貨架商品放入籃子（放多了可點擊籃內商品放回）';
+        btnGo.classList.add('hidden');
+        btnScan.classList.add('hidden');
+      }
+    }
+
+    function goToCheckoutPhase() {
+      sfx.playPop(580);
+      setCameraPreset('CASHIER');
+      document.getElementById('btn-go-checkout').classList.add('hidden');
+      document.getElementById('btn-scan-cashier').classList.remove('hidden');
+      showToast('📟', '點擊特大收銀顯示屏或下方按鈕「嘟」機埋單！');
+    }
+
+    function scanOrdersAtCashier() {
+      sfx.playBeep();
+      updateCashierScreenDisplay('SCANNED');
+
+      // 收銀員開心跳躍揮手
+      if (cashierClerkGroup && clerkRightArm && clerkLeftArm) {
+        clerkRightArm.rotation.z = -2.5;
+        clerkLeftArm.rotation.z = 2.5;
+        cashierClerkGroup.position.y = 0.92;
+        setTimeout(() => {
+          if (clerkRightArm && clerkLeftArm && cashierClerkGroup) {
+            clerkRightArm.rotation.z = -0.35;
+            clerkLeftArm.rotation.z = 0.35;
+            cashierClerkGroup.position.y = 0.78;
+          }
+        }, 900);
+      }
+
+      setTimeout(() => {
+        openEquationModal();
+      }, 480);
+    }
+
+    function openEquationModal() {
+      state.phase = 'EQUATION';
+      const lvl = LEVELS[state.levelIdx];
+      const prodX = PRODUCTS[lvl.itemX];
+      const prodY = PRODUCTS[lvl.itemY];
+
+      const totalA = lvl.orderA.x * lvl.priceX + lvl.orderA.y * lvl.priceY;
+      const totalB = lvl.orderB.x * lvl.priceX + lvl.orderB.y * lvl.priceY;
+
+      document.getElementById('receipt-items-a').textContent = `${lvl.orderA.x} × ${prodX.emoji}  +  ${lvl.orderA.y} × ${prodY.emoji}`;
+      document.getElementById('receipt-total-a').textContent = `$${totalA}`;
+
+      document.getElementById('receipt-items-b').textContent = `${lvl.orderB.x} × ${prodX.emoji}  +  ${lvl.orderB.y} × ${prodY.emoji}`;
+      document.getElementById('receipt-total-b').textContent = `$${totalB}`;
+
+      document.getElementById('var-x-emoji').textContent = prodX.emoji;
+      document.getElementById('var-y-emoji').textContent = prodY.emoji;
+      document.getElementById('solve-emoji-x').textContent = prodX.emoji;
+      document.getElementById('solve-emoji-y').textContent = prodY.emoji;
+
+      document.getElementById('equation-modal').classList.remove('hidden');
+    }
+
+    function closeEquationModalToScene() {
+      document.getElementById('equation-modal').classList.add('hidden');
+      if (state.phase === 'EQUATION') {
+        state.phase = 'READY_CHECKOUT';
+        document.getElementById('btn-scan-cashier').classList.remove('hidden');
+      }
+    }
+
+    function adjustEqInput(field, delta) {
+      sfx.playPop(500);
+      state.eqInputs[field] = Math.max(0, Math.min(20, state.eqInputs[field] + delta));
+      document.getElementById(`val-${field}`).textContent = state.eqInputs[field];
+    }
+
+    function checkEquations() {
+      const lvl = LEVELS[state.levelIdx];
+      const totalA = lvl.orderA.x * lvl.priceX + lvl.orderA.y * lvl.priceY;
+      const totalB = lvl.orderB.x * lvl.priceX + lvl.orderB.y * lvl.priceY;
+
+      const userTotalA = parseInt(document.getElementById('input-atotal').value, 10);
+      const userTotalB = parseInt(document.getElementById('input-btotal').value, 10);
+
+      const eq1Ok = state.eqInputs.ax === lvl.orderA.x && state.eqInputs.ay === lvl.orderA.y && userTotalA === totalA;
+      const eq2Ok = state.eqInputs.bx === lvl.orderB.x && state.eqInputs.by === lvl.orderB.y && userTotalB === totalB;
+
+      const feedback = document.getElementById('eq-feedback');
+      feedback.classList.remove('hidden');
+
+      if (eq1Ok && eq2Ok) {
+        sfx.playSuccess();
+        feedback.className = 'mb-3 rounded-xl p-2.5 text-xs sm:text-sm font-bold text-center bg-emerald-100 text-emerald-900 border border-emerald-300';
+        feedback.textContent = '🌟 太棒了！你已成功根據兩張訂單列出聯立二元一次方程組！';
+        document.getElementById('btn-check-eq').classList.add('hidden');
+        document.getElementById('solve-section').classList.remove('hidden');
+      } else {
+        sfx.playError();
+        feedback.className = 'mb-3 rounded-xl p-2.5 text-xs sm:text-sm font-bold text-center bg-rose-100 text-rose-800 border border-rose-300';
+        if (!eq1Ok && !eq2Ok) {
+          feedback.textContent = '💡 提示：對照上方兩張收據，將每種貨品的數量填入對應未知數前面，並填寫總金額！';
+        } else if (!eq1Ok) {
+          feedback.textContent = '🔵 方程 (1) 仲差少少！請再核對藍色籃子訂單 A 的貨品數量與總金額。';
+        } else {
+          feedback.textContent = '🟠 方程 (2) 仲差少少！請再核對橙色籃子訂單 B 的貨品數量與總金額。';
+        }
+      }
+    }
+
+    function loadLevel(idx) {
+      state.levelIdx = idx;
+      state.activeBasket = 'A';
+      state.basketA = { x: 0, y: 0 };
+      state.basketB = { x: 0, y: 0 };
+      state.phase = 'PICKING';
+      state.eqInputs = { ax: 0, ay: 0, bx: 0, by: 0 };
+
+      document.getElementById('level-badge').textContent = `第 ${idx + 1} / ${LEVELS.length} 關`;
+      document.getElementById('equation-modal').classList.add('hidden');
+      document.getElementById('btn-go-checkout').classList.add('hidden');
+      document.getElementById('btn-scan-cashier').classList.add('hidden');
+
+      // 重設方程建構器表單
+      ['ax', 'ay', 'bx', 'by'].forEach(k => {
+        document.getElementById(`val-${k}`).textContent = '0';
+      });
+      document.getElementById('input-atotal').value = '';
+      document.getElementById('input-btotal').value = '';
+      document.getElementById('input-sol-x').value = '';
+      document.getElementById('input-sol-y').value = '';
+      document.getElementById('eq-feedback').classList.add('hidden');
+      document.getElementById('btn-check-eq').classList.remove('hidden');
+      document.getElementById('solve-section').classList.add('hidden');
+      document.getElementById('elimination-demo-box').classList.add('hidden');
+
+      const nextBtn = document.getElementById('btn-next-level');
+      nextBtn.innerHTML = idx === LEVELS.length - 1 ? '<span>完成全部任務</span><span>🏆</span>' : '<span>下一關</span><span>🚀</span>';
+
+      rebuildBasketVisualItems('A');
+      rebuildBasketVisualItems('B');
+      updateCashierScreenDisplay('READY');
+      updateOrderCardsUI();
+      setCameraPreset('SHELF');
+    }
+
+    function runEliminationDemo() {
+      sfx.playPop(640);
+      const lvl = LEVELS[state.levelIdx];
+      const prodX = PRODUCTS[lvl.itemX];
+      const prodY = PRODUCTS[lvl.itemY];
+      const a1 = lvl.orderA.x, b1 = lvl.orderA.y, c1 = a1 * lvl.priceX + b1 * lvl.priceY;
+      const a2 = lvl.orderB.x, b2 = lvl.orderB.y, c2 = a2 * lvl.priceX + b2 * lvl.priceY;
+
+      const demoBox = document.getElementById('elimination-demo-box');
+      demoBox.classList.remove('hidden');
+
+      // 輔助函式：產生直式代數推導步驟區塊
+      const renderVerticalSteps = (lines) => {
+        return `<div class="bg-white/90 rounded-xl p-2.5 my-1.5 border border-amber-200/80 font-mono text-xs sm:text-sm space-y-1 shadow-2xs">
+          ${lines.map(line => `<div class="leading-relaxed">${line}</div>`).join('')}
+        </div>`;
+      };
+
+      // 情況一：y 的係數已相同，可直接直式相減消去 y
+      if (b1 === b2) {
+        const diffX = a1 - a2;
+        const diffC = c1 - c2;
+        const termX = diffX === 1 ? 'x' : `${diffX}x`;
+        demoBox.innerHTML = `
+          <div class="font-black text-amber-900 mb-1">📐 消元法解題步驟：</div>
+          <div>① 兩條方程的 <span class="font-serif italic font-bold">y</span> 係數同為 <b>${b1}</b>，直式相減消去 <span class="font-serif italic font-bold">y</span>：</div>
+          ${renderVerticalSteps([
+            `<span class="text-blue-700 font-bold">(1)</span>&nbsp;&nbsp;${a1}x + ${b1}y = ${c1}`,
+            `<span class="text-orange-700 font-bold">(2)</span>&nbsp;&nbsp;${a2}x + ${b2}y = ${c2}`,
+            `<div class="border-t border-stone-400 my-1 pt-1 text-emerald-800 font-bold">(1) − (2)：&nbsp;&nbsp;(${a1} − ${a2})x = ${c1} − ${c2}</div>`,
+            `<div class="pl-12 text-emerald-800 font-bold">${termX} = ${diffC}</div>`,
+            `<div class="pl-12 text-emerald-900 font-black">x = ${lvl.priceX} &nbsp;<span class="font-sans font-bold text-xs text-stone-600">(${prodX.emoji} 每件 $${lvl.priceX})</span></div>`
+          ])}
+          <div>② 將 <b>x = ${lvl.priceX}</b> 代入方程 <span class="text-blue-700 font-bold">(1)</span> 求 <span class="font-serif italic font-bold">y</span>：</div>
+          ${renderVerticalSteps([
+            `${a1}(${lvl.priceX}) + ${b1}y = ${c1}`,
+            `${a1 * lvl.priceX} + ${b1}y = ${c1}`,
+            `${b1}y = ${c1} − ${a1 * lvl.priceX}`,
+            `${b1}y = ${c1 - a1 * lvl.priceX}`,
+            `<div class="text-purple-900 font-black">y = ${lvl.priceY} &nbsp;<span class="font-sans font-bold text-xs text-stone-600">(${prodY.emoji} 每件 $${lvl.priceY})</span></div>`
+          ])}
+        `;
+      } else if (a2 % a1 === 0) {
+        // 情況二：只需將方程(1)乘以倍數即可消去 x
+        const m1 = a2 / a1;
+        const na1 = a1 * m1, nb1 = b1 * m1, nc1 = c1 * m1;
+        const diffY = nb1 - b2;
+        const diffC = nc1 - c2;
+        const termY = diffY === 1 ? 'y' : `${diffY}y`;
+        demoBox.innerHTML = `
+          <div class="font-black text-amber-900 mb-1">📐 消元法解題步驟：</div>
+          <div>① 將方程 <span class="text-blue-700 font-bold">(1)</span> × <b>${m1}</b>，令 <span class="font-serif italic font-bold">x</span> 的係數變成 <b>${na1}</b>：</div>
+          ${renderVerticalSteps([
+            `<span class="text-blue-700 font-bold">(1)</span> × ${m1} 得出 <span class="text-indigo-700 font-bold">(3)</span>：&nbsp;&nbsp;<b>${na1}x + ${nb1}y = ${nc1}</b>`
+          ])}
+          <div>② 直式計算 <span class="text-indigo-700 font-bold">(3)</span> − <span class="text-orange-700 font-bold">(2)</span> 消去 <span class="font-serif italic font-bold">x</span>：</div>
+          ${renderVerticalSteps([
+            `<span class="text-indigo-700 font-bold">(3)</span>&nbsp;&nbsp;${na1}x + ${nb1}y = ${nc1}`,
+            `<span class="text-orange-700 font-bold">(2)</span>&nbsp;&nbsp;${a2}x + ${b2}y = ${c2}`,
+            `<div class="border-t border-stone-400 my-1 pt-1 text-purple-800 font-bold">(3) − (2)：&nbsp;&nbsp;(${nb1} − ${b2})y = ${nc1} − ${c2}</div>`,
+            `<div class="pl-12 text-purple-800 font-bold">${termY} = ${diffC}</div>`,
+            `<div class="pl-12 text-purple-900 font-black">y = ${lvl.priceY} &nbsp;<span class="font-sans font-bold text-xs text-stone-600">(${prodY.emoji} 每件 $${lvl.priceY})</span></div>`
+          ])}
+          <div>③ 將 <b>y = ${lvl.priceY}</b> 代入方程 <span class="text-blue-700 font-bold">(1)</span> 求 <span class="font-serif italic font-bold">x</span>：</div>
+          ${renderVerticalSteps([
+            `${a1}x + ${b1}(${lvl.priceY}) = ${c1}`,
+            `${a1}x + ${b1 * lvl.priceY} = ${c1}`,
+            `${a1}x = ${c1} − ${b1 * lvl.priceY}`,
+            `${a1}x = ${c1 - b1 * lvl.priceY}`,
+            `<div class="text-emerald-900 font-black">x = ${lvl.priceX} &nbsp;<span class="font-sans font-bold text-xs text-stone-600">(${prodX.emoji} 每件 $${lvl.priceX})</span></div>`
+          ])}
+        `;
+      } else if (b1 % b2 === 0) {
+        // 情況三：只需將方程(2)乘以倍數即可消去 y
+        const m2 = b1 / b2;
+        const na2 = a2 * m2, nb2 = b2 * m2, nc2 = c2 * m2;
+        const diffX = na2 - a1;
+        const diffC = nc2 - c1;
+        const termX = diffX === 1 ? 'x' : `${diffX}x`;
+        demoBox.innerHTML = `
+          <div class="font-black text-amber-900 mb-1">📐 消元法解題步驟：</div>
+          <div>① 將方程 <span class="text-orange-700 font-bold">(2)</span> × <b>${m2}</b>，令 <span class="font-serif italic font-bold">y</span> 的係數變成 <b>${nb2}</b>：</div>
+          ${renderVerticalSteps([
+            `<span class="text-orange-700 font-bold">(2)</span> × ${m2} 得出 <span class="text-indigo-700 font-bold">(3)</span>：&nbsp;&nbsp;<b>${na2}x + ${nb2}y = ${nc2}</b>`
+          ])}
+          <div>② 直式計算 <span class="text-indigo-700 font-bold">(3)</span> − <span class="text-blue-700 font-bold">(1)</span> 消去 <span class="font-serif italic font-bold">y</span>：</div>
+          ${renderVerticalSteps([
+            `<span class="text-indigo-700 font-bold">(3)</span>&nbsp;&nbsp;${na2}x + ${nb2}y = ${nc2}`,
+            `<span class="text-blue-700 font-bold">(1)</span>&nbsp;&nbsp;${a1}x + ${b1}y = ${c1}`,
+            `<div class="border-t border-stone-400 my-1 pt-1 text-emerald-800 font-bold">(3) − (1)：&nbsp;&nbsp;(${na2} − ${a1})x = ${nc2} − ${c1}</div>`,
+            `<div class="pl-12 text-emerald-800 font-bold">${termX} = ${diffC}</div>`,
+            `<div class="pl-12 text-emerald-900 font-black">x = ${lvl.priceX} &nbsp;<span class="font-sans font-bold text-xs text-stone-600">(${prodX.emoji} 每件 $${lvl.priceX})</span></div>`
+          ])}
+          <div>③ 將 <b>x = ${lvl.priceX}</b> 代入方程 <span class="text-orange-700 font-bold">(2)</span> 求 <span class="font-serif italic font-bold">y</span>：</div>
+          ${renderVerticalSteps([
+            `${a2}(${lvl.priceX}) + ${b2}y = ${c2}`,
+            `${a2 * lvl.priceX} + ${b2}y = ${c2}`,
+            `${b2}y = ${c2} − ${a2 * lvl.priceX}`,
+            `${b2}y = ${c2 - a2 * lvl.priceX}`,
+            `<div class="text-purple-900 font-black">y = ${lvl.priceY} &nbsp;<span class="font-sans font-bold text-xs text-stone-600">(${prodY.emoji} 每件 $${lvl.priceY})</span></div>`
+          ])}
+        `;
+      } else {
+        // 情況四：需要同時乘兩條方程以求最小公倍數消去 x
+        const m1 = a2, m2 = a1;
+        const na1 = a1 * m1, nb1 = b1 * m1, nc1 = c1 * m1;
+        const na2 = a2 * m2, nb2 = b2 * m2, nc2 = c2 * m2;
+        const diffY = nb2 - nb1;
+        const diffC = nc2 - nc1;
+        const termY = diffY === 1 ? 'y' : `${diffY}y`;
+        demoBox.innerHTML = `
+          <div class="font-black text-amber-900 mb-1">📐 消元法解題步驟：</div>
+          <div>① 同時調整兩條方程，令 <span class="font-serif italic font-bold">x</span> 的係數同為 <b>${na1}</b>：</div>
+          ${renderVerticalSteps([
+            `<span class="text-blue-700 font-bold">(1)</span> × ${m1} 得出 <span class="text-indigo-700 font-bold">(3)</span>：&nbsp;&nbsp;<b>${na1}x + ${nb1}y = ${nc1}</b>`,
+            `<span class="text-orange-700 font-bold">(2)</span> × ${m2} 得出 <span class="text-teal-700 font-bold">(4)</span>：&nbsp;&nbsp;<b>${na2}x + ${nb2}y = ${nc2}</b>`
+          ])}
+          <div>② 直式計算 <span class="text-teal-700 font-bold">(4)</span> − <span class="text-indigo-700 font-bold">(3)</span> 消去 <span class="font-serif italic font-bold">x</span>：</div>
+          ${renderVerticalSteps([
+            `<span class="text-teal-700 font-bold">(4)</span>&nbsp;&nbsp;${na2}x + ${nb2}y = ${nc2}`,
+            `<span class="text-indigo-700 font-bold">(3)</span>&nbsp;&nbsp;${na1}x + ${nb1}y = ${nc1}`,
+            `<div class="border-t border-stone-400 my-1 pt-1 text-purple-800 font-bold">(4) − (3)：&nbsp;&nbsp;(${nb2} − ${nb1})y = ${nc2} − ${nc1}</div>`,
+            `<div class="pl-12 text-purple-800 font-bold">${termY} = ${diffC}</div>`,
+            `<div class="pl-12 text-purple-900 font-black">y = ${lvl.priceY} &nbsp;<span class="font-sans font-bold text-xs text-stone-600">(${prodY.emoji} 每件 $${lvl.priceY})</span></div>`
+          ])}
+          <div>③ 將 <b>y = ${lvl.priceY}</b> 代入方程 <span class="text-blue-700 font-bold">(1)</span> 求 <span class="font-serif italic font-bold">x</span>：</div>
+          ${renderVerticalSteps([
+            `${a1}x + ${b1}(${lvl.priceY}) = ${c1}`,
+            `${a1}x + ${b1 * lvl.priceY} = ${c1}`,
+            `${a1}x = ${c1} − ${b1 * lvl.priceY}`,
+            `${a1}x = ${c1 - b1 * lvl.priceY}`,
+            `<div class="text-emerald-900 font-black">x = ${lvl.priceX} &nbsp;<span class="font-sans font-bold text-xs text-stone-600">(${prodX.emoji} 每件 $${lvl.priceX})</span></div>`
+          ])}
+        `;
+      }
+
+      document.getElementById('input-sol-x').value = lvl.priceX;
+      document.getElementById('input-sol-y').value = lvl.priceY;
+    }
+
+    function verifyUnitPrices() {
+      const lvl = LEVELS[state.levelIdx];
+      const sx = parseInt(document.getElementById('input-sol-x').value, 10);
+      const sy = parseInt(document.getElementById('input-sol-y').value, 10);
+      const feedback = document.getElementById('eq-feedback');
+
+      if (sx === lvl.priceX && sy === lvl.priceY) {
+        sfx.playSuccess();
+        feedback.className = 'mb-3 rounded-xl p-2.5 text-xs sm:text-sm font-bold text-center bg-teal-100 text-teal-900 border border-teal-300';
+        feedback.textContent = `🎊 完全正確！每件 ${PRODUCTS[lvl.itemX].emoji} $${lvl.priceX}，每件 ${PRODUCTS[lvl.itemY].emoji} $${lvl.priceY}！`;
+      } else {
+        sfx.playError();
+        feedback.className = 'mb-3 rounded-xl p-2.5 text-xs sm:text-sm font-bold text-center bg-amber-100 text-amber-900 border border-amber-300';
+        feedback.textContent = '🤔 單價仲差少少，可以點擊「消元法解題示範」睇睇點計！';
+      }
+    }
+
+    function nextLevel() {
+      sfx.playPop(680);
+      if (state.levelIdx + 1 < LEVELS.length) {
+        loadLevel(state.levelIdx + 1);
+      } else {
+        document.getElementById('equation-modal').classList.add('hidden');
+        document.getElementById('victory-modal').classList.remove('hidden');
+        sfx.playSuccess();
+      }
+    }
+
+    function restartAllLevels() {
+      document.getElementById('victory-modal').classList.add('hidden');
+      loadLevel(0);
+    }
+
+    /**
+     * ==========================================
+     * 7. 鏡頭切換與畫面提示輔助
+     * ==========================================
+     */
+    function setCameraPreset(mode) {
+      state.cameraMode = mode;
+      orbitYaw = 0;
+      orbitPitch = 0;
+      camGoalPos.copy(CAM_PRESETS[mode].pos);
+      camGoalTarget.copy(CAM_PRESETS[mode].target);
+
+      const label = document.getElementById('cam-label');
+      label.textContent = mode === 'SHELF' ? '收銀台' : '貨架區';
+
+      if (state.phase === 'READY_CHECKOUT') {
+        const btnGo = document.getElementById('btn-go-checkout');
+        const btnScan = document.getElementById('btn-scan-cashier');
+        if (mode === 'SHELF') {
+          btnGo.classList.remove('hidden');
+          btnScan.classList.add('hidden');
+        } else {
+          btnGo.classList.add('hidden');
+          btnScan.classList.remove('hidden');
+        }
+      }
+    }
+
+    function toggleCameraView() {
+      sfx.playPop(480);
+      setCameraPreset(state.cameraMode === 'SHELF' ? 'CASHIER' : 'SHELF');
+    }
+
+    function resetCameraAngle() {
+      sfx.playPop(500);
+      orbitYaw = 0;
+      orbitPitch = 0;
+    }
+
+    let toastTimer = null;
+    function showToast(icon, text) {
+      const el = document.getElementById('toast-msg');
+      document.getElementById('toast-icon').textContent = icon;
+      document.getElementById('toast-text').textContent = text;
+      el.style.opacity = '1';
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        el.style.opacity = '0';
+      }, 2400);
+    }
+
+    function onWindowResize() {
+      if (!camera || !renderer) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    }
+
+    /**
+     * ==========================================
+     * 8. 主動畫渲染迴圈
+     * ==========================================
+     */
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      const elapsed = clock.getElapsedTime();
+
+      camCurrentPos.lerp(camGoalPos, 0.08);
+      camCurrentTarget.lerp(camGoalTarget, 0.08);
+
+      const offset = camCurrentPos.clone().sub(camCurrentTarget);
+      const radius = offset.length();
+      const baseTheta = Math.atan2(offset.x, offset.z);
+      const basePhi = Math.acos(Math.max(-0.99, Math.min(0.99, offset.y / radius)));
+
+      const theta = baseTheta + orbitYaw;
+      const phi = Math.max(0.35, Math.min(1.42, basePhi + orbitPitch));
+
+      camera.position.set(
+        camCurrentTarget.x + radius * Math.sin(phi) * Math.sin(theta),
+        camCurrentTarget.y + radius * Math.cos(phi),
+        camCurrentTarget.z + radius * Math.sin(phi) * Math.cos(theta)
+      );
+      camera.lookAt(camCurrentTarget);
+
+      for (let i = flyingItems.length - 1; i >= 0; i--) {
+        const item = flyingItems[i];
+        item.progress += dt * 3.4;
+        if (item.progress >= 1) {
+          scene.remove(item.mesh);
+          if (item.onArrive) item.onArrive();
+          flyingItems.splice(i, 1);
+        } else {
+          const t = item.progress;
+          item.mesh.position.lerpVectors(item.start, item.end, t);
+          item.mesh.position.y += Math.sin(t * Math.PI) * 1.15;
+          item.mesh.rotation.y += dt * 8;
+        }
+      }
+
+      const pulse = 0.65 + Math.sin(elapsed * 4) * 0.25;
+      if (state.activeBasket === 'A') {
+        basketHighlightRings.A.material.opacity = pulse;
+      } else {
+        basketHighlightRings.B.material.opacity = pulse;
+      }
+
+      if (cashierClerkGroup) {
+        cashierClerkGroup.rotation.z = Math.sin(elapsed * 2.2) * 0.04;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      initThree();
+      loadLevel(0);
+      animate();
+    };
+  </script>
+</body>
+</html>
